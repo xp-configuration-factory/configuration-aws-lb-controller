@@ -334,6 +334,43 @@ items = [
         )
     )
 
+    # A chart that is written in part keeps the default name and repository. Its version has no default: without one, Helm
+    # takes the newest. "minimal" has the defaults of an XR that writes no chart.
+    _parametersTest(
+        "chart-version-only"
+        {helm.chart.version = "1.9.0"}
+        []
+        _podIdentity(_minimalPodIdentity)
+        _release(
+            {
+                name = "aws-load-balancer-controller"
+                repository = "https://aws.github.io/eks-charts"
+                version = "1.9.0"
+            }
+            {replicaCount = 0}
+            {managementPolicies = ["*"]}
+        )
+    )
+    _parametersTest(
+        "chart-without-version"
+        {
+            helm.chart = {
+                name = "mirrored-chart"
+                repo = "https://mirror.example.org"
+            }
+        }
+        []
+        _podIdentity(_minimalPodIdentity)
+        _release(
+            {
+                name = "mirrored-chart"
+                repository = "https://mirror.example.org"
+            }
+            {replicaCount = 0}
+            {managementPolicies = ["*"]}
+        )
+    )
+
     # An empty value is left out or replaced by the default, but for the region and the PodIdentity's managementPolicies.
     _parametersTest(
         "empty-values"

@@ -140,13 +140,19 @@ spec:
                         properties:
                           name:
                             type: string
-                            description: chart name
+                            description: Name of the Helm chart to install, as the repository lists it.
+                            default: "aws-load-balancer-controller"
                           repo:
                             type: string
-                            description: chart repo
+                            description: URL of the Helm repository that serves the chart.
+                            default: "https://aws.github.io/eks-charts"
                           version:
                             type: string
-                            description: chart version
+                            description: |-
+                              Version of the Helm chart, not of the controller it installs. Without it,
+                              when the chart is written, Helm takes the newest version. The IAM policy is
+                              the one of controller v2.8.3 whatever the chart version: a newer controller
+                              may need more permissions.
                         default:
                           name: "aws-load-balancer-controller"
                           repo: "https://aws.github.io/eks-charts"
