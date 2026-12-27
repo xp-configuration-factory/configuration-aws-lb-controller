@@ -27,8 +27,9 @@ _defaults = {
 
 }
 
-# Get cluster name from observed PodIdentity (only available after it's created)
+# What the observed PodIdentity reports: each value is missing or null until it is known
 _observedClusterName = _ocds?.podidentity?.Resource?.status?.podIdentity?.clusterName
+_observedRoleArn = _ocds?.podidentity?.Resource?.status?.podIdentity?.roleArn
 
 # Check if PodIdentity is ready by checking if Ready condition exists with True status
 _readyCondition = [condition for condition in (_ocds?.podidentity?.Resource?.status?.conditions or []) if condition.type == "Ready" and condition.status == "True"]
@@ -126,6 +127,19 @@ _items = [
                     }
                 }
             }
+        }
+    }
+
+    # The status of the XR, which function-kcl merges into the one that earlier pipeline steps wrote. A field without a
+    # value is left out: the XRD's strings don't take a null.
+    {
+        apiVersion: oxr.apiVersion
+        kind: oxr.kind
+        status: {
+            if _observedClusterName:
+                clusterName = _observedClusterName
+            if _observedRoleArn:
+                roleArn = _observedRoleArn
         }
     }
 ]

@@ -1,8 +1,9 @@
 """
 Composition tests of AWSLBController.
 
-They pin the identity and the spec of the three resources the function composes. The expectations are plain objects, not
-the generated models, so that no model default ends up in them, and `_exactly` also fails on a field nobody expects.
+They pin the identity and the spec of the three resources the function composes, and the status it writes on the XR. The
+expectations are plain objects, not the generated models, so that no model default ends up in them, and `_exactly` also
+fails on a field nobody expects.
 """
 
 import models.io.upbound.dev.meta.v1alpha1 as metav1alpha1
@@ -133,8 +134,13 @@ _condition = lambda conditionType: str, status: str, reason: str -> {str:} {
 _ready = [_condition("Synced", "True", "ReconcileSuccess"), _condition("Ready", "True", "Available")]
 _notReady = [_condition("Synced", "True", "ReconcileSuccess"), _condition("Ready", "False", "Creating")]
 
-# The three resources, and with three references on the XR no fourth one.
-_test = lambda name: str, xrName: str, input: {str:}, observed: [{str:}], podIdentity: {str:}, release: {str:} -> any {
+# The status of the XR: next to the conditions, which Crossplane writes, these fields and no others, not even as null.
+_status = lambda fields: {str:} -> {str:} {
+    fields | {"(sort(keys(@)))" = sorted(["conditions"] + [key for key in fields])}
+}
+
+# The three resources, and with three references on the XR no fourth one. `status` is what the function writes on the XR.
+_test = lambda name: str, xrName: str, input: {str:}, observed: [{str:}], podIdentity: {str:}, release: {str:}, status: {str:} = {} -> any {
     metav1alpha1.CompositionTest{
         metadata.name = name
         spec = {
@@ -149,6 +155,7 @@ _test = lambda name: str, xrName: str, input: {str:}, observed: [{str:}], podIde
                     kind = "AWSLBController"
                     metadata.name = xrName
                     spec.crossplane = {"(length(resourceRefs))" = 3}
+                    status = _status(status)
                 }
                 podIdentity
                 release
@@ -160,8 +167,8 @@ _test = lambda name: str, xrName: str, input: {str:}, observed: [{str:}], podIde
 }
 
 # A test of the parameters of an XR.
-_parametersTest = lambda name: str, parameters: {str:}, observed: [{str:}], podIdentity: {str:}, release: {str:} -> any {
-    _test(name, name, {xr = _xr(name, "default", parameters)}, observed, podIdentity, release)
+_parametersTest = lambda name: str, parameters: {str:}, observed: [{str:}], podIdentity: {str:}, release: {str:}, status: {str:} = {} -> any {
+    _test(name, name, {xr = _xr(name, "default", parameters)}, observed, podIdentity, release, status)
 }
 
 # What the smallest XR, `helm: {}`, renders before the PodIdentity reports anything.
@@ -172,14 +179,17 @@ _minimalPodIdentity = {
 _minimalRelease = _release(_defaultChart, {replicaCount = 0}, {managementPolicies = ["*"]})
 
 items = [
-    # The example, with a PodIdentity that is Ready and reports its cluster.
+    # The example, with a PodIdentity that is Ready and reports its cluster and its role.
     _test(
         "test-awslbcontroller"
         "configuration-aws-lb-controller"
         {xrPath = "examples/awslbcontroller/example.yaml"}
         [_observedPodIdentity({
             conditions = _ready
-            podIdentity.clusterName = "configuration-aws-lb-controller-c8ck8"
+            podIdentity = {
+                clusterName = "configuration-aws-lb-controller-c8ck8"
+                roleArn = "arn:aws:iam::123456789012:role/configuration-aws-lb-controller-x7k2p"
+            }
         })]
         _podIdentity({
             providerConfigName = "default"
@@ -200,9 +210,14 @@ items = [
                 providerConfigRef = _exactly({kind = "ProviderConfig", name = "configuration-aws-lb-controller"})
             }
         )
+        {
+            clusterName = "configuration-aws-lb-controller-c8ck8"
+            roleArn = "arn:aws:iam::123456789012:role/configuration-aws-lb-controller-x7k2p"
+        }
     )
 
     # The release follows the status of the PodIdentity: the cluster name as soon as it is known, the replicas once Ready.
+    # So does the status of the XR: each field as soon as the PodIdentity reports it, which has a null until then.
     _parametersTest("minimal", {helm = {}}, [], _podIdentity(_minimalPodIdentity), _minimalRelease)
     _parametersTest(
         "podidentity-without-status"
@@ -212,14 +227,36 @@ items = [
         _minimalRelease
     )
     _parametersTest(
+        "podidentity-reports-nothing-yet"
+        {helm = {}}
+        [_observedPodIdentity({
+            conditions = _notReady
+            podIdentity = {clusterName = None, roleArn = None}
+        })]
+        _podIdentity(_minimalPodIdentity)
+        _minimalRelease
+    )
+    _parametersTest(
         "podidentity-not-ready"
         {helm = {}}
         [_observedPodIdentity({
             conditions = _notReady
-            podIdentity.clusterName = "cluster-not-ready"
+            podIdentity = {clusterName = "cluster-not-ready", roleArn = None}
         })]
         _podIdentity(_minimalPodIdentity)
         _release(_defaultChart, {clusterName = "cluster-not-ready", replicaCount = 0}, {managementPolicies = ["*"]})
+        {clusterName = "cluster-not-ready"}
+    )
+    _parametersTest(
+        "podidentity-without-cluster-name"
+        {helm = {}}
+        [_observedPodIdentity({
+            conditions = _notReady
+            podIdentity = {clusterName = None, roleArn = "arn:aws:iam::123456789012:role/role-only"}
+        })]
+        _podIdentity(_minimalPodIdentity)
+        _minimalRelease
+        {roleArn = "arn:aws:iam::123456789012:role/role-only"}
     )
     _parametersTest(
         "podidentity-ready-without-cluster-name"

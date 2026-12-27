@@ -161,8 +161,10 @@ spec:
             type: object
             properties:
               clusterName:
+                description: Name of the EKS cluster the controller is installed in. Empty until the pod identity reports it.
                 type: string
               roleArn:
+                description: ARN of the IAM role the controller uses. Empty until the pod identity reports it.
                 type: string
         required:
         - spec
