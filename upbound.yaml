@@ -17,11 +17,11 @@ spec:
     package: xpkg.upbound.io/crossplane-contrib/function-auto-ready
     version: '>=v0.0.0'
   description: |
-    This repository provides a configuration to install aws-load-balancer-controller in an eks-cluster, leveraging IRSA for secure access to AWS without static credentials
+    This repository provides a configuration to install aws-load-balancer-controller in an eks-cluster, using EKS Pod Identity for secure access to AWS without static credentials
   license: Apache-2.0
   maintainer: Upbound <support@upbound.io>
   readme: |
-    This repository creates a reference-installation of aws-load-balancer-controller in an eks-cluster, giving the user the ability to provision ALB's from services and ingresses with rich features, basing on recommendations from AWS on operating an EKS cluster on AWS.
+    This repository creates a reference-installation of aws-load-balancer-controller in an eks-cluster, giving the user the ability to provision NLBs from services and ALBs from ingresses with rich features, based on recommendations from AWS on operating an EKS cluster on AWS. The controller gets its AWS access through EKS Pod Identity.
     For more details and customization options, you can explore [the GitHub repository](https://github.com/upbound/configuration-aws-lb-controller).
   repository: xpkg.upbound.io/upbound/configuration-aws-lb-controller
   source: github.com/upbound/configuration-aws-lb-controller
