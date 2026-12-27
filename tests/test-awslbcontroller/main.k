@@ -1,9 +1,9 @@
 """
 Composition tests of AWSLBController.
 
-They pin the identity and the spec of the three resources the function composes, and the status it writes on the XR. The
-expectations are plain objects, not the generated models, so that no model default ends up in them, and `_exactly` also
-fails on a field nobody expects.
+They pin the identity, the name and the spec of the three resources the function composes, and the status it writes on the
+XR. The expectations are plain objects, not the generated models, so that no model default ends up in them, and `_exactly`
+also fails on a field nobody expects.
 """
 
 import models.io.upbound.dev.meta.v1alpha1 as metav1alpha1
@@ -17,9 +17,21 @@ _exactly = lambda fields: {str:} -> {str:} {
 # The composition-resource-name is what ties a resource that exists to the function's output.
 _metadata = lambda name: str -> {str:} {
     {
-        name = name
         annotations = {"crossplane.io/composition-resource-name" = name}
         "(annotations.\"crossplane.io/external-name\" == null)" = True
+    }
+}
+
+# The expected resource with its metadata.name: that of the observed resource with the same composition-resource-name, or
+# without one the name Crossplane generates, `<XR>-` and 12 characters.
+_named = lambda resource: {str:}, xrName: str, observed: [{str:}] -> {str:} {
+    _key = "crossplane.io/composition-resource-name"
+    _kept = [o.metadata.name for o in observed if o.metadata.annotations[_key] == resource.metadata.annotations[_key]]
+    resource | {
+        metadata: {name = _kept[0]} if _kept else {
+            "(starts_with(name, '${xrName}-'))" = True
+            "(length(name))" = len(xrName) + 13
+        }
     }
 }
 
@@ -64,7 +76,11 @@ _release = lambda chart: {str:}, values: {str:}, spec: {str:} -> {str:} {
     {
         apiVersion = "helm.m.crossplane.io/v1beta1"
         kind = "Release"
-        metadata = _metadata("helmrelease")
+        # The external name is the name of the Helm release in the cluster: another one would install a second controller.
+        metadata.annotations = {
+            "crossplane.io/composition-resource-name" = "helmrelease"
+            "crossplane.io/external-name" = "helmrelease"
+        }
         spec = _exactly(spec | {
             forProvider = _exactly({
                 chart = _exactly(chart)
@@ -122,6 +138,30 @@ _observedPodIdentity = lambda status: {str:} -> {str:} {
     }
 }
 
+# The Release and the Usage as the cluster has them under the names that the function once gave them. provider-helm has set
+# the external name of the Release to its name.
+_observedRelease = {
+    apiVersion = "helm.m.crossplane.io/v1beta1"
+    kind = "Release"
+    metadata = {
+        name = "helmrelease"
+        namespace = "default"
+        annotations = {
+            "crossplane.io/composition-resource-name" = "helmrelease"
+            "crossplane.io/external-name" = "helmrelease"
+        }
+    }
+}
+_observedUsage = {
+    apiVersion = "protection.crossplane.io/v1beta1"
+    kind = "Usage"
+    metadata = {
+        name = "usage-eks-by-awslbcontroller"
+        namespace = "default"
+        annotations = {"crossplane.io/composition-resource-name" = "usage-eks-by-awslbcontroller"}
+    }
+}
+
 _condition = lambda conditionType: str, status: str, reason: str -> {str:} {
     {
         type = conditionType
@@ -157,9 +197,9 @@ _test = lambda name: str, xrName: str, input: {str:}, observed: [{str:}], podIde
                     spec.crossplane = {"(length(resourceRefs))" = 3}
                     status = _status(status)
                 }
-                podIdentity
-                release
-                _usage
+                _named(podIdentity, xrName, observed)
+                _named(release, xrName, observed)
+                _named(_usage, xrName, observed)
             ]
             **input
         }
@@ -264,6 +304,16 @@ items = [
         [_observedPodIdentity({conditions = _ready})]
         _podIdentity(_minimalPodIdentity)
         _release(_defaultChart, {replicaCount = 2}, {managementPolicies = ["*"]})
+    )
+
+    # Resources that exist under fixed names keep them. Without observed resources, as in "minimal", all three names are
+    # generated from the XR's, so that a namespace holds more than one AWSLBController.
+    _parametersTest(
+        "existing-names"
+        {helm = {}}
+        [_observedPodIdentity({}), _observedRelease, _observedUsage]
+        _podIdentity(_minimalPodIdentity)
+        _minimalRelease
     )
 
     # Each way to name the cluster is for the PodIdentity alone: the release takes the name from its status.

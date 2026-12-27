@@ -13,9 +13,10 @@ dcds = option("params").dcds # desired composed resources
 
 params = oxr.spec.parameters
 
+# No metadata.name: Crossplane generates one from the XR's, and a resource that exists keeps the one it has. Under a fixed
+# name a second XR in the namespace could not create its own.
 _metadata = lambda name: str -> any {
     {
-        name = name
         annotations = { "krm.kcl.dev/composition-resource-name" = name }
     }
 }
@@ -67,7 +68,11 @@ _items = [
 
     # Helm Release for AWS Load Balancer Controller
     helmv1beta1.Release {
-        metadata: _metadata("helmrelease")
+        # The external name is the name of the Helm release in the cluster. Another one would install a second controller
+        # next to one that runs, and Helm takes no more than 53 characters, which a generated name can exceed.
+        metadata: _metadata("helmrelease") | {
+            annotations: {"crossplane.io/external-name" = "helmrelease"}
+        }
         spec = {
             forProvider: {
                 chart = {
